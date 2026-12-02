@@ -1,0 +1,217 @@
+1          options obs=100; /* cap input rows for the captured run */
+NOTE: Option OBS changed to 100.
+2
+3          /* Sample rows of DATA/usa_00008.dat (Central Minnesota PUMAs), read with the
+4             INPUT layout from DATA/usa_00008.sas, so the script below runs as written. */
+5          libname _TEMP0 ".";
+NOTE: Library _TEMP0 assigned path=..
+6
+7          data _TEMP0.USA_00008;
+8          infile datalines pad missover lrecl=114;
+9
+10         input
+11           YEAR       1-4
+12           MULTYEAR   5-8
+13           SAMPLE     9-14
+14           SERIAL     15-22
+15           CBSERIAL   23-35
+16           HHWT       36-45 .2
+17           CLUSTER    46-58
+18           STATEICP   59-60
+19           STATEFIP   61-62
+20           PUMA       63-67
+21           STRATA     68-79
+22           GQ         80-80
+23           FOODSTMP   81-81
+24           PERNUM     82-85
+25           PERWT      86-95 .2
+26           NCHILD     96-96
+27           SEX        97-97
+28           AGE        98-100
+29           MARST      101-101
+30           HCOVANY    102-102
+31           HCOVPUB    103-103
+32           EDUC       104-105
+33           EDUCD      106-108
+34           EMPSTAT    109-109
+35           EMPSTATD   110-111
+36           POVERTY    112-114
+37         ;
+38         datalines;
+125        ;
+126        run;
+NOTE: DATA _TEMP0.USA_00008
+
+NOTE: Processing inline DATALINES (86 lines)
+
+NOTE: The data set _TEMP0.USA_00008 has 86 observations and 26 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+127
+128        /*--------------------------------------------------------------
+129         1. Select records for Central Minnesota
+130
+131         The PUMA codes below were used to identify the geographic
+132         areas included in the analysis.
+133        --------------------------------------------------------------*/
+134
+135        proc sql;
+136            create table work.central_mn as
+137            select *
+138            from _TEMP0.USA_00008
+139            where PUMA in (600, 900, 1000, 1800, 1900);
+140        quit;
+NOTE: PROC SQL 
+
+NOTE: Table WORK.CENTRAL_MN created, with 86 rows and 26 columns.
+NOTE: PROC SQL statement used.
+141
+142
+143        /*--------------------------------------------------------------
+144         2. Remove records with missing or invalid values
+145
+146         Keep observations with valid values for employment status,
+147         SNAP participation, poverty, and education.
+148        --------------------------------------------------------------*/
+149
+150        proc sql;
+151            create table work.cleaned_data as
+152            select *
+153            from work.central_mn
+154            where EMPSTAT >= 1
+155              and FOODSTMP >= 1
+156              and POVERTY > 0
+157              and EDUC >= 1;
+158        quit;
+NOTE: PROC SQL 
+
+NOTE: Table WORK.CLEANED_DATA created, with 86 rows and 26 columns.
+NOTE: PROC SQL statement used.
+159
+160
+161        /*--------------------------------------------------------------
+162         3. Create analysis variables
+163
+164         Convert several categorical variables into indicator/dummy
+165         variables that can be used in the analysis.
+166        --------------------------------------------------------------*/
+167
+168        data work.analysis_data;
+169            set work.cleaned_data;
+170
+171            /* Any health insurance coverage */
+172            if HCOVANY = 1 then AnyCoverage = 0;
+173            else if HCOVANY = 2 then AnyCoverage = 1;
+174            else AnyCoverage = .;
+175
+176            /* Single */
+177            if MARST = 6 then Single = 1;
+178            else if 1 <= MARST <= 5 then Single = 0;
+179            else Single = .;
+180
+181            /* Female */
+182            if SEX = 1 then Female = 0;
+183            else if SEX = 2 then Female = 1;
+184            else Female = .;
+185
+186            /* SNAP participation */
+187            if FOODSTMP = 1 then SNAP = 0;
+188            else if FOODSTMP = 2 then SNAP = 1;
+189            else SNAP = .;
+190
+191            /* High school education or less */
+192            if 0 <= EDUC <= 5 then HSD = 1;
+193            else if 6 <= EDUC <= 11 then HSD = 0;
+194            else HSD = .;
+195
+196            /* Employment status */
+197            if EMPSTAT = 1 then Employed = 1;
+198            else if EMPSTAT in (2, 3) then Employed = 0;
+199            else Employed = .;
+200        run;
+NOTE: DATA WORK.ANALYSIS_DATA
+
+
+NOTE: There were 86 observations read from the data set WORK.CLEANED_DATA.
+NOTE: The data set WORK.ANALYSIS_DATA has 86 observations and 32 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+201
+202
+203        /*--------------------------------------------------------------
+204         4. Review the frequency of key variables
+205
+206         PROC FREQ is used to check the distribution of categorical
+207         variables before continuing with the analysis.
+208        --------------------------------------------------------------*/
+209
+210        proc freq data=work.analysis_data;
+211            tables NCHILD Single SNAP HSD Employed Female
+212                   AnyCoverage / nocum;
+213        run;
+NOTE: PROC FREQ
+NOTE: PROC FREQ statement used.
+214
+215
+216        /*--------------------------------------------------------------
+217         5. Calculate summary statistics
+218
+219         PERWT is the ACS person weight and is used because the ACS
+220         is a survey sample.
+221        --------------------------------------------------------------*/
+222
+223        proc means data=work.analysis_data
+224                   mean std min max n;
+225            var NCHILD AGE POVERTY AnyCoverage Single
+226                SNAP HSD Employed Female;
+227            weight PERWT;
+228        run;
+NOTE: PROC MEANS
+NOTE: PROC MEANS statement used.
+229
+230
+231        /*--------------------------------------------------------------
+232         6. Compare summary statistics by SNAP participation
+233        --------------------------------------------------------------*/
+234
+235        proc means data=work.analysis_data
+236                   mean std min max n;
+237            class SNAP;
+238            var NCHILD AGE POVERTY AnyCoverage Single
+239                HSD Employed Female;
+240            weight PERWT;
+241        run;
+NOTE: PROC MEANS
+NOTE: PROC MEANS statement used.
+242
+243
+244        /*--------------------------------------------------------------
+245         7. Run a linear probability model
+246
+247         The dependent variable is AnyCoverage.
+248         The model examines its relationship with SNAP participation
+249         and other demographic and socioeconomic variables.
+250        --------------------------------------------------------------*/
+251
+252        proc reg data=work.analysis_data;
+253            model AnyCoverage =
+254                  NCHILD
+255                  AGE
+256                  POVERTY
+257                  Single
+258                  SNAP
+259                  HSD
+260                  Employed
+261                  Female;
+262
+263            weight PERWT;
+264        run;
+265        quit;
+NOTE: PROC REG data=WORK.ANALYSIS_DATA
+
+NOTE: PROC REG: processed 1 job(s) in batch
+NOTE: ODS plot written: ./ods_output/reg_diagnostics.svg
+NOTE: ODS plot written: ./ods_output/reg_residuals.svg
+NOTE: ODS plot written: ./ods_output/reg_residuals2.svg

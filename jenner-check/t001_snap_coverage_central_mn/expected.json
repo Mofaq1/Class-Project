@@ -1,0 +1,20 @@
+{
+  "_captured_at": "2026-12-02T11:35:47.462390Z",
+  "_captured_run_id": "r_020db93f2d4c48a3ab47ef061a39353f",
+  "status": "ok",
+  "exit_code": 0,
+  "log_contains": [
+    "NOTE: The data set _TEMP0.USA_00008 has 86 observations and 26 variables.",
+    "NOTE: Table WORK.CENTRAL_MN created, with 86 rows and 26 columns.",
+    "NOTE: The data set WORK.ANALYSIS_DATA has 86 observations and 32 variables.",
+    "NOTE: PROC REG: processed 1 job(s) in batch"
+  ],
+  "log_does_not_contain": [
+    "ERROR:",
+    "[JENNER-ERROR"
+  ],
+  "diagnostics": {
+    "parse_warnings": [],
+    "runtime_warnings": []
+  }
+}
