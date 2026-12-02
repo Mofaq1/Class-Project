@@ -1,0 +1,7 @@
+{
+  "bundle": "t001_snap_coverage_central_mn",
+  "source_file": "project codes.sas",
+  "source_blob_sha": "0abda6dd3ce5e173d697700bb85d92600410b4da",
+  "source_commit": "dd5f2061458ad9eda7432b275335eaaf22367350",
+  "notes": "Full project script, unmodified; reads 86 sampled rows of DATA/usa_00008.dat via the author's INPUT layout from usa_00008.sas, inlined as datalines into _TEMP0.USA_00008."
+}
